@@ -280,7 +280,7 @@ export default function AuthModal() {
                 {authModalMode === "login" && (
                   <button
                     type="button"
-                    onClick={() => alert("Vui lòng đăng nhập nhanh bằng Gmail hoặc liên hệ hotline 0982.855.594 để được cấp lại mật khẩu.")}
+                    onClick={() => alert("Vui lòng đăng nhập nhanh bằng Gmail hoặc liên hệ qua email contact@cdha-cap-nhat.vn để được cấp lại mật khẩu.")}
                     className="text-[11px] text-blue-600 hover:underline"
                   >
                     Quên mật khẩu?

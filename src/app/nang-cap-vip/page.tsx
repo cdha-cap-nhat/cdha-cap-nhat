@@ -151,7 +151,7 @@ export default function VipUpgradePage() {
             <ShieldCheck className="w-4 h-4" /> Cam kết chất lượng từ CĐHA | CẬP NHẬT
           </div>
           <p className="text-xs text-slate-500 leading-relaxed">
-            Hỗ trợ kích hoạt tức thì. Nếu cần tư vấn thêm về gói hội viên, vui lòng liên hệ trực tiếp qua Zalo / Hotline: <strong>0982.855.594</strong> hoặc Gmail: <strong>contact@cdha-cap-nhat.vn</strong> để được hỗ trợ chu đáo.
+            Hỗ trợ kích hoạt tức thì. Nếu cần tư vấn thêm về gói hội viên, vui lòng liên hệ trực tiếp qua Gmail: <strong>contact@cdha-cap-nhat.vn</strong> hoặc Telegram để được hỗ trợ chu đáo.
           </p>
         </div>
       </div>

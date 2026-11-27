@@ -186,7 +186,7 @@ export default function AccountPage() {
                 <div className="p-4 rounded-2xl bg-slate-50 border border-slate-100 space-y-1">
                   <span className="font-bold text-slate-800 block">Hỗ trợ học tập</span>
                   <span className="text-blue-600 font-semibold">✓ Bác sĩ trực tuyến</span>
-                  <p className="text-[11px] text-slate-500">Hotline &amp; Zalo: 0982.855.594</p>
+                  <p className="text-[11px] text-slate-500">Gmail: contact@cdha-cap-nhat.vn</p>
                 </div>
               </div>
             </div>

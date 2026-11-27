@@ -42,12 +42,8 @@ export default function Footer() {
             {/* Direct Contact Info */}
             <div className="space-y-1.5 text-xs text-slate-300 pt-1">
               <p className="flex items-center gap-2">
-                <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                <span>Hotline / Zalo: <strong className="text-white">0982.855.594</strong></span>
-              </p>
-              <p className="flex items-center gap-2">
                 <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-                <span>Gmail: <strong className="text-white">contact@cdha-cap-nhat.vn</strong></span>
+                <span>Gmail hỗ trợ: <strong className="text-white">contact@cdha-cap-nhat.vn</strong></span>
               </p>
             </div>
 

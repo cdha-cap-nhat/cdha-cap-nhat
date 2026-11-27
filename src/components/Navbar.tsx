@@ -15,7 +15,7 @@ import {
   LogOut,
   Bookmark,
   Sparkles,
-  Phone,
+  Mail,
 } from "lucide-react";
 import { CATEGORIES } from "@/data/categories";
 import { POSTS } from "@/data/posts";
@@ -138,10 +138,10 @@ export default function Navbar() {
               )}
             </div>
 
-            {/* Hotline Badge (inspired by bsphoncdha.com) */}
-            <div className="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200/80 text-[11px] text-emerald-800 font-semibold">
-              <Phone className="w-3.5 h-3.5 text-emerald-600" />
-              <span>Zalo / Hotline: <strong>0982.855.594</strong></span>
+            {/* Support Badge */}
+            <div className="hidden xl:flex items-center gap-1.5 px-3 py-1 rounded-full bg-blue-50 border border-blue-200/80 text-[11px] text-blue-800 font-semibold">
+              <Mail className="w-3.5 h-3.5 text-blue-600" />
+              <span>Hỗ trợ: <strong>contact@cdha-cap-nhat.vn</strong></span>
             </div>
 
             {/* Member Account / Sign-In Button */}
