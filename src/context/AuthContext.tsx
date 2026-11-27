@@ -23,6 +23,31 @@ export interface MemberUser {
   bookmarks: string[]; // List of post slugs
 }
 
+export function decodeGoogleJwt(token: string): {
+  sub: string;
+  email: string;
+  name?: string;
+  picture?: string;
+  given_name?: string;
+  family_name?: string;
+} | null {
+  try {
+    const base64Url = token.split(".")[1];
+    if (!base64Url) return null;
+    const base64 = base64Url.replace(/-/g, "+").replace(/_/g, "/");
+    const jsonPayload = decodeURIComponent(
+      atob(base64)
+        .split("")
+        .map((c) => "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2))
+        .join("")
+    );
+    return JSON.parse(jsonPayload);
+  } catch (err) {
+    console.error("Failed to decode Google JWT:", err);
+    return null;
+  }
+}
+
 interface AuthContextType {
   user: MemberUser | null;
   isLoading: boolean;
@@ -33,6 +58,12 @@ interface AuthContextType {
   openRegisterModal: (tier?: string) => void;
   closeAuthModal: () => void;
   loginWithGoogle: (customEmail?: string, customName?: string) => Promise<void>;
+  loginWithGoogleProfile: (profile: {
+    email: string;
+    name?: string;
+    avatar?: string;
+    sub?: string;
+  }) => Promise<MemberUser>;
   loginWithEmail: (email: string, pass: string) => Promise<{ success: boolean; error?: string }>;
   registerWithEmail: (name: string, email: string, pass: string, tier?: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
@@ -102,22 +133,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setIsAuthModalOpen(false);
   };
 
-  const loginWithGoogle = async (customEmail?: string, customName?: string) => {
-    // Generate or use provided details
-    const email = customEmail || (user?.email) || "bacsi.cdha@gmail.com";
-    const name = customName || (email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()) || "Bác sĩ CĐHA");
-    
+  const loginWithGoogleProfile = async (profile: {
+    email: string;
+    name?: string;
+    avatar?: string;
+    sub?: string;
+  }): Promise<MemberUser> => {
+    if (!profile.email || !profile.email.includes("@")) {
+      throw new Error("Địa chỉ Gmail không hợp lệ");
+    }
+
+    const email = profile.email.trim().toLowerCase();
+    const name =
+      profile.name?.trim() ||
+      email
+        .split("@")[0]
+        .replace(/[._]/g, " ")
+        .replace(/\b\w/g, (c) => c.toUpperCase());
+
     // Calculate 7-day trial expiry date
     const now = new Date();
     const trialExpiry = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
     const expiresDate = `${trialExpiry.getDate()}/${trialExpiry.getMonth() + 1}/${trialExpiry.getFullYear()}`;
     const joinedDate = `${now.getDate()}/${now.getMonth() + 1}/${now.getFullYear()}`;
 
-    // Pick avatar or default colorful initial
-    const avatar = `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0284c7&color=fff&bold=true`;
+    const avatar =
+      profile.avatar ||
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=0284c7&color=fff&bold=true`;
 
     const newUser: MemberUser = {
-      id: "usr-" + Math.random().toString(36).substr(2, 9),
+      id: profile.sub ? `g-${profile.sub}` : `usr-${Math.random().toString(36).substr(2, 9)}`,
       name,
       email,
       avatar,
@@ -131,6 +176,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     saveUserSession(newUser);
     closeAuthModal();
+    return newUser;
+  };
+
+  const loginWithGoogle = async (customEmail?: string, customName?: string) => {
+    if (!customEmail || !customEmail.includes("@")) {
+      throw new Error("Vui lòng nhập địa chỉ Gmail chính xác của bạn");
+    }
+    await loginWithGoogleProfile({
+      email: customEmail,
+      name: customName,
+    });
   };
 
   const loginWithEmail = async (email: string, _pass: string) => {
@@ -247,6 +303,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         openRegisterModal,
         closeAuthModal,
         loginWithGoogle,
+        loginWithGoogleProfile,
         loginWithEmail,
         registerWithEmail,
         logout,
