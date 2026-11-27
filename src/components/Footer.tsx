@@ -6,6 +6,10 @@ import {
   HeartHandshake,
   ShieldCheck,
   Video,
+  Phone,
+  Crown,
+  User,
+  Sparkles,
 } from "lucide-react";
 
 export default function Footer() {
@@ -13,7 +17,7 @@ export default function Footer() {
     <footer className="bg-slate-900 pt-16 border-t border-slate-800 text-slate-400 text-xs sm:text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 pb-12">
-          {/* Brand info */}
+          {/* Brand info & Contact details (similar to bsphoncdha.com) */}
           <div className="lg:col-span-5 space-y-4">
             <Link href="/" className="flex items-center gap-3 group">
               <img
@@ -32,10 +36,22 @@ export default function Footer() {
             </Link>
 
             <p className="text-xs leading-relaxed text-slate-400">
-              Chuyên trang tổng hợp các khoá học, video bài giảng và tài liệu Chẩn đoán hình ảnh chuyên sâu từ các trường đại học và hiệp hội điện quang hàng đầu trên thế giới. Nền tảng chia sẻ học thuật y khoa phi thương mại.
+              Chuyên trang tổng hợp các khoá học, video bài giảng và tài liệu Chẩn đoán hình ảnh chuyên sâu từ các trường đại học và hiệp hội điện quang hàng đầu trên thế giới (RSNA, ACR, ISUOG, ESR). Nền tảng chia sẻ học thuật y khoa phi thương mại.
             </p>
 
-            <div className="pt-1 flex items-center gap-3">
+            {/* Direct Contact Info */}
+            <div className="space-y-1.5 text-xs text-slate-300 pt-1">
+              <p className="flex items-center gap-2">
+                <Phone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                <span>Hotline / Zalo: <strong className="text-white">0982.855.594</strong></span>
+              </p>
+              <p className="flex items-center gap-2">
+                <Mail className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                <span>Gmail: <strong className="text-white">contact@cdha-cap-nhat.vn</strong></span>
+              </p>
+            </div>
+
+            <div className="pt-2 flex items-center gap-3">
               <a
                 href="mailto:contact@cdha-cap-nhat.vn"
                 className="w-9 h-9 rounded-lg bg-white/5 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white hover:bg-blue-600 transition-colors"
@@ -82,13 +98,25 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Hỗ trợ & Tài nguyên */}
+          {/* Thành Viên & Tài Nguyên */}
           <div className="lg:col-span-3 space-y-3">
             <h4 className="text-white font-bold text-xs uppercase tracking-wider flex items-center gap-2">
-              <span className="w-1 h-3.5 bg-emerald-500 rounded-full" />
-              Tài nguyên & Hỗ trợ
+              <span className="w-1 h-3.5 bg-amber-500 rounded-full" />
+              Gói Thành Viên &amp; Hỗ Trợ
             </h4>
             <ul className="space-y-2 text-xs">
+              <li>
+                <Link href="/dang-ky-thanh-vien" className="hover:text-amber-400 transition-colors font-bold flex items-center gap-1.5 text-amber-300">
+                  <Crown className="w-3.5 h-3.5" />
+                  <span>Các gói thành viên (Bảng giá)</span>
+                </Link>
+              </li>
+              <li>
+                <Link href="/tai-khoan" className="hover:text-white transition-colors flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5" />
+                  <span>Tài khoản thành viên (Gmail)</span>
+                </Link>
+              </li>
               <li>
                 <Link href="/danh-muc" className="hover:text-white transition-colors font-medium">
                   📚 Thư viện Ebook Y Khoa
@@ -104,11 +132,6 @@ export default function Footer() {
                   📖 Hướng dẫn đọc sách & cài đặt App
                 </Link>
               </li>
-              <li>
-                <Link href="/nang-cap-vip" className="hover:text-amber-400 transition-colors font-semibold">
-                  ⭐ Chương trình Hội viên VIP
-                </Link>
-              </li>
             </ul>
           </div>
         </div>
@@ -118,11 +141,11 @@ export default function Footer() {
       <div className="border-t border-slate-800 bg-[#080d1a] py-4 px-4 sm:px-6 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-3 text-center sm:text-left">
           <p>
-            © 2026 <strong className="text-slate-300">CĐHA | CẬP NHẬT</strong> – CĐHA Cập nhật qua các khoá học video bài giảng hàng đầu trên thế giới.
+            © 2026 <strong className="text-slate-300">CĐHA | CẬP NHẬT</strong> – Nền tảng video bài giảng &amp; tài liệu chẩn đoán hình ảnh chuyên sâu.
           </p>
           <div className="flex items-center gap-1.5 text-slate-400">
             <ShieldCheck className="w-3.5 h-3.5 text-blue-500" />
-            <span>Nội dung phục vụ mục đích đào tạo & nghiên cứu</span>
+            <span>Nội dung phục vụ mục đích đào tạo &amp; nghiên cứu y học</span>
           </div>
         </div>
       </div>

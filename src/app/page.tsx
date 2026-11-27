@@ -17,13 +17,16 @@ import {
   FileText,
   Video,
   FileQuestion,
+  Crown,
 } from "lucide-react";
 import { POSTS } from "@/data/posts";
 import { CATEGORIES } from "@/data/categories";
+import { useAuth } from "@/context/AuthContext";
 
 function HomePageContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { user, openRegisterModal } = useAuth();
 
   const currentCat = searchParams.get("cat") || "";
   const currentQuery = searchParams.get("q") || "";
@@ -113,6 +116,37 @@ function HomePageContent() {
         <div className="flex flex-col lg:flex-row gap-8 items-start">
           {/* LEFT COLUMN: Main Post Feed (70%) */}
           <main className="w-full lg:w-[68%] xl:w-[70%] space-y-8">
+            {/* Member Callout Banner (Inspired by bsphoncdha.com) */}
+            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 text-white shadow-lg relative overflow-hidden flex flex-col sm:flex-row items-center justify-between gap-5 border border-blue-800/40">
+              <div className="space-y-1.5 text-center sm:text-left z-10">
+                <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full bg-amber-400/20 text-amber-300 text-[10px] font-black border border-amber-400/30 uppercase tracking-wider">
+                  <Crown className="w-3.5 h-3.5 text-amber-400" />
+                  <span>Đặc quyền Hội viên Bác sĩ CĐHA</span>
+                </div>
+                <h3 className="text-base sm:text-xl font-black text-white tracking-tight">
+                  Đăng Ký Thành Viên Bằng Gmail – Nhận Ngay 7 Ngày VIP Miễn Phí
+                </h3>
+                <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
+                  Mở khóa trọn bộ bài giảng video CĐHA, tải bản dịch RadioGraphics PDF phân giải cao không giới hạn &amp; lưu bài học yêu thích.
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0 z-10">
+                <button
+                  type="button"
+                  onClick={() => openRegisterModal("Trải nghiệm 7 ngày")}
+                  className="px-5 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 font-black text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 hover:scale-[1.02] active:scale-95"
+                >
+                  <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                  </svg>
+                  <span>{user ? "Xem gói thành viên" : "Đăng ký Gmail ngay"}</span>
+                </button>
+              </div>
+            </div>
+
             {paginatedPosts.length > 0 ? (
               <div className="space-y-8">
                 {paginatedPosts.map((post) => (
@@ -263,6 +297,43 @@ function HomePageContent() {
 
           {/* RIGHT COLUMN: Sidebar (30%) */}
           <aside className="w-full lg:w-[32%] xl:w-[30%] space-y-6 shrink-0">
+            {/* Widget: Các Gói Thành Viên & Đăng ký Gmail (Inspired by bsphoncdha.com) */}
+            <div className="bg-gradient-to-br from-amber-500/10 via-white to-orange-500/10 rounded-2xl border border-amber-300/80 p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-amber-900 font-extrabold text-xs uppercase tracking-wider">
+                  <Crown className="w-4 h-4 text-amber-500" />
+                  <span>Hội Viên CĐHA</span>
+                </div>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-black uppercase">
+                  VIP
+                </span>
+              </div>
+              <p className="text-xs text-slate-700 leading-snug">
+                Đăng nhập bằng <strong>Gmail</strong> để trải nghiệm 7 ngày VIP miễn phí. Mở khóa toàn bộ bài giảng và tải tài liệu không giới hạn.
+              </p>
+              <div className="space-y-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => openRegisterModal("Trải nghiệm 7 ngày")}
+                  className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs transition-colors"
+                >
+                  <svg className="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
+                    <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"/>
+                    <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/>
+                    <path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/>
+                    <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/>
+                  </svg>
+                  <span>{user ? "Tài khoản của bạn" : "Đăng ký qua Gmail"}</span>
+                </button>
+                <Link
+                  href="/dang-ky-thanh-vien"
+                  className="block w-full py-2 rounded-xl bg-white border border-amber-300 text-amber-800 font-bold text-xs text-center hover:bg-amber-50 transition-colors"
+                >
+                  Xem bảng giá 5 gói hội viên &rarr;
+                </Link>
+              </div>
+            </div>
+
             {/* Widget 1: Search */}
             <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
               <h3 className="font-bold text-xs uppercase tracking-wider text-slate-900 mb-3 flex items-center gap-2 pb-2 border-b border-slate-100">

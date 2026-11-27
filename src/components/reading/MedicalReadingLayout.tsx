@@ -26,6 +26,7 @@ import { Post } from "@/types";
 import TableOfContents, { HeadingItem } from "./TableOfContents";
 import ChapterSidebar from "./ChapterSidebar";
 import ImageLightboxModal from "./ImageLightboxModal";
+import { useAuth } from "@/context/AuthContext";
 
 interface MedicalReadingLayoutProps {
   post: Post;
@@ -69,6 +70,8 @@ export default function MedicalReadingLayout({
   recentPosts,
   isAdmin,
 }: MedicalReadingLayoutProps) {
+  const { user, isBookmarked, toggleBookmark, openRegisterModal } = useAuth();
+
   // Reading States
   const [fontSize, setFontSize] = useState<FontSize>("base");
   const [readingProgress, setReadingProgress] = useState(0);
@@ -381,6 +384,24 @@ export default function MedicalReadingLayout({
               )}
             </button>
 
+            {/* Bookmark Button */}
+            <button
+              onClick={() => toggleBookmark(post.slug)}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                isBookmarked(post.slug)
+                  ? "bg-blue-50 border-blue-200 text-blue-700 font-bold"
+                  : "bg-slate-100 hover:bg-slate-200/80 text-slate-700 border-slate-200"
+              }`}
+              title={isBookmarked(post.slug) ? "Bỏ lưu bài giảng" : "Lưu vào bài giảng yêu thích"}
+            >
+              <Bookmark
+                className={`w-3.5 h-3.5 ${
+                  isBookmarked(post.slug) ? "fill-blue-600 text-blue-600" : "text-slate-500"
+                }`}
+              />
+              <span>{isBookmarked(post.slug) ? "Đã lưu" : "Lưu bài"}</span>
+            </button>
+
             {/* Admin Edit Button */}
             {isAdmin && (
               <Link
@@ -529,29 +550,47 @@ export default function MedicalReadingLayout({
 
               {/* PDF Document Download Attachment */}
               {post.downloadUrl && (
-                <div className="p-6 rounded-2xl bg-slate-50 border border-slate-200/90 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
+                <div className="p-6 rounded-2xl bg-gradient-to-r from-blue-50/80 via-slate-50 to-indigo-50/60 border border-blue-100 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xs">
                   <div className="flex items-center gap-4">
-                    <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center text-blue-700 shrink-0">
+                    <div className="w-12 h-12 rounded-xl bg-blue-600 flex items-center justify-center text-white shrink-0 shadow-sm">
                       <FileText className="w-6 h-6" />
                     </div>
                     <div>
                       <strong className="text-base text-slate-900 block font-bold">
-                        Tài liệu toàn văn bài giảng
+                        Tài liệu toàn văn bài giảng (PDF Gốc)
                       </strong>
-                      <span className="text-xs text-slate-500">
-                        Tải chuyên khảo PDF chuẩn phân giải cao để lưu trữ và học tập
+                      <span className="text-xs text-slate-600 block mt-0.5">
+                        {user ? (
+                          <span className="text-emerald-700 font-semibold flex items-center gap-1">
+                            ✓ Quyền lợi thành viên ({user.tierName}) – Tải không giới hạn
+                          </span>
+                        ) : (
+                          <span>Tải chuyên khảo PDF chuẩn phân giải cao để lưu trữ và học tập</span>
+                        )}
                       </span>
                     </div>
                   </div>
-                  <a
-                    href={post.downloadUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm shrink-0 transition-colors"
-                  >
-                    <Download className="w-4 h-4" />
-                    <span>Tải tài liệu PDF</span>
-                  </a>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <a
+                      href={post.downloadUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm flex items-center gap-2 shadow-sm transition-colors"
+                    >
+                      <Download className="w-4 h-4" />
+                      <span>Tải tài liệu PDF</span>
+                    </a>
+                    {!user && (
+                      <button
+                        type="button"
+                        onClick={() => openRegisterModal("Trải nghiệm 7 ngày")}
+                        className="px-3.5 py-2.5 rounded-xl bg-white border border-blue-200 text-blue-700 hover:bg-blue-50 text-xs font-bold transition-colors shadow-2xs"
+                        title="Đăng nhập Gmail để nhận 7 ngày VIP"
+                      >
+                        🎁 Nhận VIP 7 ngày
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 
