@@ -14,6 +14,8 @@ import {
   ChevronUp,
   AlertCircle,
   HelpCircle,
+  KeyRound,
+  Check,
 } from "lucide-react";
 import { useAuth, decodeGoogleJwt } from "@/context/AuthContext";
 
@@ -41,11 +43,15 @@ export default function AuthModal() {
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
 
-  // Direct Gmail inputs
+  // Direct Gmail inputs (open by default for instant friction-free access)
   const [googleEmailInput, setGoogleEmailInput] = useState("");
   const [googleNameInput, setGoogleNameInput] = useState("");
-  const [showDirectGmailInput, setShowDirectGmailInput] = useState(false);
+  const [showDirectGmailInput, setShowDirectGmailInput] = useState(true);
   const [showAdminGuide, setShowAdminGuide] = useState(false);
+
+  // Client ID management
+  const [clientIdInput, setClientIdInput] = useState("");
+  const [clientIdSavedSuccess, setClientIdSavedSuccess] = useState(false);
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,9 +59,19 @@ export default function AuthModal() {
 
   const googleBtnContainerRef = useRef<HTMLDivElement>(null);
 
-  const GOOGLE_CLIENT_ID =
-    process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
-    "248269170010-97ub8967kpuqkee7beo6jtbfrmku9cci.apps.googleusercontent.com";
+  // Resolve active Google Client ID
+  const getActiveClientId = () => {
+    if (typeof window !== "undefined") {
+      const stored = localStorage.getItem("custom_google_client_id");
+      if (stored && stored.trim()) return stored.trim();
+    }
+    return (
+      process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ||
+      "248269170010-97ub8967kpuqkee7beo6jtbfrmku9cci.apps.googleusercontent.com"
+    );
+  };
+
+  const activeClientId = getActiveClientId();
 
   // Initialize Google Identity Services (GIS) when modal opens
   useEffect(() => {
@@ -73,7 +89,7 @@ export default function AuthModal() {
 
       try {
         window.google.accounts.id.initialize({
-          client_id: GOOGLE_CLIENT_ID,
+          client_id: activeClientId,
           callback: async (response: any) => {
             if (response?.credential) {
               setLoading(true);
@@ -134,7 +150,7 @@ export default function AuthModal() {
     return () => {
       if (timer) clearInterval(timer);
     };
-  }, [isAuthModalOpen, authModalMode, GOOGLE_CLIENT_ID, loginWithGoogleProfile]);
+  }, [isAuthModalOpen, authModalMode, activeClientId, loginWithGoogleProfile]);
 
   if (!isAuthModalOpen) return null;
 
@@ -144,14 +160,14 @@ export default function AuthModal() {
     if (typeof window !== "undefined" && window.google?.accounts?.oauth2) {
       try {
         const tokenClient = window.google.accounts.oauth2.initTokenClient({
-          client_id: GOOGLE_CLIENT_ID,
+          client_id: activeClientId,
           scope: "https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
           callback: async (tokenResponse: any) => {
             if (tokenResponse?.error) {
               console.error("Google OAuth token error:", tokenResponse);
               setShowDirectGmailInput(true);
               setError(
-                "Tên miền hiện tại chưa được cấp quyền (origin) trong Google Cloud Console của Client ID này. Vui lòng nhập trực tiếp Gmail bên dưới."
+                "Google chặn vì Client ID chưa đăng ký domain trong Google Cloud Console. Bạn có thể nhập trực tiếp Gmail bên dưới để đăng nhập ngay lập tức."
               );
               return;
             }
@@ -185,7 +201,7 @@ export default function AuthModal() {
             console.error("Google OAuth token error callback:", err);
             setShowDirectGmailInput(true);
             setError(
-              "Cửa sổ Google bị chặn hoặc tên miền chưa được cấp phép trong Google Cloud Console. Bạn có thể nhập trực tiếp Gmail bên dưới để đăng nhập."
+              "Cửa sổ Google bị chặn hoặc tên miền chưa được cấp phép mã nguồn JavaScript. Bạn vui lòng nhập trực tiếp Gmail bên dưới."
             );
           },
         });
@@ -197,7 +213,6 @@ export default function AuthModal() {
         setError("Chưa thể mở cửa sổ Google. Bạn có thể nhập địa chỉ Gmail bên dưới.");
       }
     } else {
-      // If Google SDK is not ready or blocked, prompt direct email input
       setShowDirectGmailInput(true);
       setError("Đang tải kết nối Google. Quý bác sĩ có thể nhập trực tiếp địa chỉ Gmail bên dưới để tiếp tục.");
     }
@@ -222,6 +237,21 @@ export default function AuthModal() {
       setError(err?.message || "Đăng nhập thất bại");
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Save custom Client ID from Admin
+  const handleSaveClientId = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!clientIdInput.trim()) return;
+    try {
+      localStorage.setItem("custom_google_client_id", clientIdInput.trim());
+      setClientIdSavedSuccess(true);
+      setTimeout(() => {
+        window.location.reload();
+      }, 800);
+    } catch (err) {
+      console.error(err);
     }
   };
 
@@ -332,108 +362,95 @@ export default function AuthModal() {
             </div>
           )}
 
-          {/* Section 1: Official Google Account Sign-In */}
-          <div className="space-y-3">
-            {/* Google Identity Services official iframe button */}
-            <div
-              ref={googleBtnContainerRef}
-              className="flex justify-center w-full min-h-[44px]"
-            />
+          {/* Section: Direct Gmail Access (100% Reliable without waiting for Google Cloud) */}
+          <div className="space-y-3 mb-5">
+            <div className="p-4 rounded-2xl bg-blue-50/70 border border-blue-200/80">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                  <Mail className="w-4 h-4 text-blue-600" />
+                  Đăng nhập nhanh bằng Gmail của bạn:
+                </span>
+                <span className="text-[10px] bg-blue-200/60 text-blue-800 font-bold px-2 py-0.5 rounded-full">
+                  Khuyên dùng
+                </span>
+              </div>
+              <p className="text-[11px] text-blue-800/80 mb-3 leading-relaxed">
+                Nhập chính xác địa chỉ Gmail cá nhân của bạn để nhận ngay tài khoản &amp; kích hoạt 7 ngày VIP miễn phí:
+              </p>
 
-            {/* Custom Google OAuth Popup Trigger Button */}
-            <button
-              type="button"
-              onClick={handleLaunchGooglePopup}
-              disabled={loading}
-              className="w-full py-3 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-bold text-xs sm:text-sm shadow-xs transition-all flex items-center justify-center gap-3 group relative overflow-hidden"
-            >
-              <svg className="w-5 h-5 shrink-0" viewBox="0 0 24 24">
-                <path
-                  fill="#4285F4"
-                  d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
-                />
-                <path
-                  fill="#34A853"
-                  d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
-                />
-                <path
-                  fill="#FBBC05"
-                  d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
-                />
-                <path
-                  fill="#EA4335"
-                  d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
-                />
-              </svg>
-              <span>
-                {authModalMode === "login"
-                  ? "Mở cửa sổ chọn tài khoản Google (Gmail)"
-                  : "Đăng ký nhanh bằng Google (Khuyên dùng)"}
-              </span>
-            </button>
-
-            {/* Direct Gmail Input Option */}
-            <div className="pt-1">
-              {!showDirectGmailInput ? (
-                <div className="text-center">
-                  <button
-                    type="button"
-                    onClick={() => setShowDirectGmailInput(true)}
-                    className="text-[11px] text-blue-600 hover:text-blue-800 hover:underline font-semibold"
-                  >
-                    Hoặc nhập trực tiếp địa chỉ Gmail của bạn &rarr;
-                  </button>
+              <form onSubmit={handleDirectGmailSubmit} className="space-y-2">
+                <div className="relative">
+                  <input
+                    type="email"
+                    required
+                    placeholder="Nhập địa chỉ Gmail (ví dụ: bskhanh@gmail.com)"
+                    value={googleEmailInput}
+                    onChange={(e) => setGoogleEmailInput(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 border border-blue-200 rounded-xl text-xs bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-xs"
+                  />
+                  <Mail className="w-3.5 h-3.5 text-blue-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
                 </div>
-              ) : (
-                <form
-                  onSubmit={handleDirectGmailSubmit}
-                  className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 animate-in fade-in duration-150"
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    placeholder="Họ và tên Bác sĩ / Học viên (ví dụ: BS. Phan Duy Khánh)"
+                    value={googleNameInput}
+                    onChange={(e) => setGoogleNameInput(e.target.value)}
+                    className="w-full pl-8 pr-3 py-2 border border-blue-200 rounded-xl text-xs bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 shadow-xs"
+                  />
+                  <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="w-full py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs transition-colors shadow-xs flex items-center justify-center gap-1.5"
                 >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] font-bold text-slate-700">
-                      Đăng nhập bằng Gmail của bạn:
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setShowDirectGmailInput(false)}
-                      className="text-[10px] text-slate-400 hover:text-slate-600"
-                    >
-                      Thu gọn
-                    </button>
-                  </div>
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{loading ? "Đang xử lý..." : "Xác nhận & Đăng nhập Gmail này"}</span>
+                </button>
+              </form>
+            </div>
 
-                  <div className="relative">
-                    <input
-                      type="email"
-                      required
-                      placeholder="Nhập địa chỉ Gmail (ví dụ: bskhanh@gmail.com)"
-                      value={googleEmailInput}
-                      onChange={(e) => setGoogleEmailInput(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-xl text-xs bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                    />
-                    <Mail className="w-3.5 h-3.5 text-blue-500 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  </div>
+            {/* Google OAuth Popup Button (Subject to Google Cloud Origins) */}
+            <div className="space-y-2">
+              <div className="text-[11px] font-semibold text-slate-500 text-center">
+                Hoặc mở cửa sổ tự động của Google:
+              </div>
 
-                  <div className="relative">
-                    <input
-                      type="text"
-                      placeholder="Họ và tên Bác sĩ / Học viên (tuỳ chọn)"
-                      value={googleNameInput}
-                      onChange={(e) => setGoogleNameInput(e.target.value)}
-                      className="w-full pl-8 pr-3 py-2 border border-slate-300 rounded-xl text-xs bg-white text-slate-800 placeholder-slate-400 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                    />
-                    <User className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-                  </div>
+              {/* Google Identity Services official iframe button */}
+              <div
+                ref={googleBtnContainerRef}
+                className="flex justify-center w-full min-h-[44px]"
+              />
 
-                  <button
-                    type="submit"
-                    disabled={loading}
-                    className="w-full py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition-colors shadow-xs"
-                  >
-                    {loading ? "Đang xử lý..." : "Xác nhận & Đăng nhập Gmail này"}
-                  </button>
-                </form>
-              )}
+              <button
+                type="button"
+                onClick={handleLaunchGooglePopup}
+                disabled={loading}
+                className="w-full py-2.5 px-4 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-700 font-semibold text-xs shadow-xs transition-all flex items-center justify-center gap-2.5"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.66-5.17 3.66-9.17z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.99 0 12s.45 3.82 1.25 5.42l4.03-3.15z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
+                  />
+                </svg>
+                <span>Bật cửa sổ đăng nhập Google (OAuth Popup)</span>
+              </button>
             </div>
 
             {/* VIP Gift Banner */}
@@ -554,27 +571,34 @@ export default function AuthModal() {
             <button
               type="button"
               onClick={() => setShowAdminGuide(!showAdminGuide)}
-              className="w-full flex items-center justify-between text-[10px] text-slate-400 hover:text-slate-600 py-1"
+              className="w-full flex items-center justify-between text-[11px] text-amber-700 hover:text-amber-800 font-semibold py-1 bg-amber-50/60 px-2.5 rounded-lg border border-amber-200/60"
             >
-              <span className="flex items-center gap-1">
-                <HelpCircle className="w-3 h-3 text-slate-400" />
-                Hướng dẫn cấu hình Google Cloud OAuth (dành cho Admin)
+              <span className="flex items-center gap-1.5">
+                <HelpCircle className="w-3.5 h-3.5 text-amber-600" />
+                Hướng dẫn sửa lỗi: &quot;Ứng dụng không tuân thủ chính sách OAuth&quot;
               </span>
               {showAdminGuide ? (
-                <ChevronUp className="w-3 h-3" />
+                <ChevronUp className="w-3.5 h-3.5" />
               ) : (
-                <ChevronDown className="w-3 h-3" />
+                <ChevronDown className="w-3.5 h-3.5" />
               )}
             </button>
 
             {showAdminGuide && (
-              <div className="mt-2 p-3 rounded-xl bg-slate-50 text-[11px] text-slate-600 space-y-1.5 leading-relaxed animate-in fade-in duration-150">
+              <div className="mt-2.5 p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 space-y-2 leading-relaxed animate-in fade-in duration-150">
                 <div className="font-bold text-slate-800">
-                  Để cửa sổ Google Popup mở mượt mà trên domain chính thức:
+                  Tại sao Google báo lỗi này?
+                </div>
+                <p className="text-slate-600">
+                  Google yêu cầu mỗi Client ID phải khai báo chính xác domain website trong mục <strong>Authorized JavaScript origins</strong>. Vì Client ID hiện tại chưa thêm domain <code className="text-blue-600 font-mono">https://cdha-cap-nhat.vercel.app</code> nên Google từ chối mở popup.
+                </p>
+
+                <div className="font-bold text-slate-800 pt-1">
+                  Cách tạo Client ID riêng (Miễn phí 2 phút):
                 </div>
                 <ol className="list-decimal pl-4 space-y-1 text-slate-600">
                   <li>
-                    Truy cập{" "}
+                    Vào{" "}
                     <a
                       href="https://console.cloud.google.com/apis/credentials"
                       target="_blank"
@@ -585,21 +609,40 @@ export default function AuthModal() {
                     </a>
                   </li>
                   <li>
-                    Tạo <strong>OAuth Client ID (Web application)</strong>.
+                    Nhấn <strong>Create Credentials</strong> &rarr; chọn <strong>OAuth client ID</strong> &rarr; chọn <strong>Web application</strong>.
                   </li>
                   <li>
-                    Tại mục <strong>Authorized JavaScript origins</strong>, thêm domain của web:
-                    <div className="font-mono bg-white p-1 rounded border border-slate-200 text-[10px] mt-0.5">
-                      https://cdha-cap-nhat.vercel.app
+                    Tại mục <strong>Authorized JavaScript origins</strong>, nhấn <strong>+ ADD URI</strong> và dán đúng 2 dòng này:
+                    <div className="font-mono bg-white p-1.5 rounded border border-slate-200 text-[10px] mt-1 space-y-0.5 select-all text-slate-800 font-bold">
+                      <div>https://cdha-cap-nhat.vercel.app</div>
+                      <div>http://localhost:3000</div>
                     </div>
                   </li>
                   <li>
-                    Dán Client ID vào biến môi trường Vercel hoặc file <code className="font-mono bg-white px-1">.env.local</code>:
-                    <div className="font-mono bg-white p-1 rounded border border-slate-200 text-[10px] mt-0.5">
-                      NEXT_PUBLIC_GOOGLE_CLIENT_ID=...
-                    </div>
+                    Bấm <strong>Create</strong> để nhận mã Client ID (dạng <code className="text-slate-800">...apps.googleusercontent.com</code>).
                   </li>
                 </ol>
+
+                <div className="pt-2 border-t border-slate-200">
+                  <div className="font-bold text-slate-800 mb-1">
+                    Dán mã Client ID mới của bạn vào đây để thử ngay:
+                  </div>
+                  <form onSubmit={handleSaveClientId} className="flex gap-1.5">
+                    <input
+                      type="text"
+                      placeholder="Dán mã Client ID của bạn..."
+                      value={clientIdInput}
+                      onChange={(e) => setClientIdInput(e.target.value)}
+                      className="flex-1 px-2.5 py-1.5 border border-slate-300 rounded-lg text-[10px] font-mono bg-white focus:outline-none focus:border-blue-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-[10px] font-bold shrink-0 transition-colors"
+                    >
+                      {clientIdSavedSuccess ? <Check className="w-3 h-3 text-white" /> : "Áp dụng"}
+                    </button>
+                  </form>
+                </div>
               </div>
             )}
           </div>
