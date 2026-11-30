@@ -263,7 +263,7 @@ export default function Navbar() {
               Trang chủ
             </Link>
 
-            {/* Dropdown Chuyên ngành CĐHA (8 chuyên ngành) */}
+            {/* Dropdown Chuyên ngành CĐHA */}
             <div
               className="relative group"
               onMouseEnter={() => setActiveDropdown("chuyen-nganh")}
@@ -277,7 +277,7 @@ export default function Navbar() {
               </button>
 
               {activeDropdown === "chuyen-nganh" && (
-                <div className="absolute top-full left-0 w-56 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in duration-150 normal-case">
+                <div className="absolute top-full left-0 w-60 bg-white border border-slate-200 rounded-xl shadow-lg py-1.5 z-50 animate-in fade-in duration-150 normal-case">
                   {CATEGORIES.filter((c) => c.id !== "all").map((cat) => (
                     <Link
                       key={cat.id}
@@ -290,6 +290,18 @@ export default function Navbar() {
                 </div>
               )}
             </div>
+
+            {/* Direct Link to ESR Curriculum */}
+            <Link
+              href="/?cat=esr"
+              className="px-3.5 py-2.5 rounded-lg text-emerald-700 hover:text-emerald-800 hover:bg-emerald-50 transition-colors flex items-center gap-1.5 font-extrabold"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Giáo trình ESR</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-emerald-600 text-white text-[9px] font-black">
+                31 Cuốn
+              </span>
+            </Link>
 
             {/* Membership Packages Nav Item */}
             <Link
@@ -386,9 +398,20 @@ export default function Navbar() {
             <Link
               href="/"
               onClick={() => setMobileMenuOpen(false)}
-              className="block px-3 py-2 rounded-lg hover:bg-blue-50 hover:text-blue-600"
+              className="block px-3 py-2 rounded-lg hover:bg-blue-50 hover:text-blue-600 font-semibold"
             >
               Trang chủ
+            </Link>
+
+            <Link
+              href="/?cat=esr"
+              onClick={() => setMobileMenuOpen(false)}
+              className="block px-3 py-2 rounded-lg bg-emerald-50 text-emerald-800 font-bold hover:bg-emerald-100 flex items-center justify-between"
+            >
+              <span>🇪🇺 Giáo Trình Toàn Diện ESR</span>
+              <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-black">
+                31 Cuốn
+              </span>
             </Link>
 
             <Link

@@ -33,13 +33,19 @@ function HomePageContent() {
 
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const postsPerPage = 6;
+  const postsPerPage = 9;
 
   // Filter posts based on search params (newest first)
   const filteredPosts = useMemo(() => {
-    return [...POSTS].reverse().filter((post) => {
+    return POSTS.filter((post) => {
       // Filter by category
       if (currentCat) {
+        if (currentCat === "esr" || currentCat === "giao-trinh-esr") {
+          const matchEsr = post.categorySlugs.includes("esr") || post.categories.includes("ESR");
+          if (!matchEsr) return false;
+          return true;
+        }
+
         const isChestCardio = currentCat === "tim-mach-long-nguc" || currentCat === "nguc" || currentCat === "tim-mach";
         const matchSpecialty = isChestCardio
           ? (post.specialtySlug === "tim-mach-long-nguc" || post.specialtySlug === "nguc" || post.specialtySlug === "tim-mach")
@@ -81,6 +87,9 @@ function HomePageContent() {
   const getActiveFilterTitle = () => {
     if (currentQuery) return `Kết quả tìm kiếm cho: "${currentQuery}"`;
     if (currentCat) {
+      if (currentCat === "esr" || currentCat === "giao-trinh-esr") {
+        return "Trọn bộ Giáo trình Điện quang Châu Âu (ESR - 31 Chuyên đề)";
+      }
       if (currentCat === "tim-mach-long-nguc" || currentCat === "nguc" || currentCat === "tim-mach") {
         return "Chuyên ngành: Tim mạch & Lồng ngực";
       }
@@ -90,7 +99,7 @@ function HomePageContent() {
     return "Khoá học & Video bài giảng mới nhất";
   };
 
-  const recentPosts = [...POSTS].reverse().slice(0, 5);
+  const recentPosts = POSTS.slice(0, 5);
 
   return (
     <div className="min-h-screen bg-[#fafafc] text-slate-800 py-8">

@@ -8,6 +8,12 @@ export const CATEGORIES: Category[] = [
     description: "Toàn bộ tài liệu và cẩm nang chẩn đoán hình ảnh chuyên sâu",
   },
   {
+    id: "esr",
+    name: "Giáo trình Châu Âu (ESR)",
+    slug: "esr",
+    description: "Trọn bộ 31 chuyên đề Giáo trình Điện quang Toàn diện của Hội Điện quang Châu Âu (ESR European Training Curriculum / Modern Radiology eBooks)",
+  },
+  {
     id: "than-kinh",
     name: "Thần kinh",
     slug: "than-kinh",
