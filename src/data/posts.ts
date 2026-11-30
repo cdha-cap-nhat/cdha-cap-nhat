@@ -1,6 +1,7 @@
 import { Post } from "@/types";
+import { ESR_POSTS } from "./esr";
 
-export const POSTS: Post[] = [
+const LEGACY_POSTS: Post[] = [
   {
     id: "post-radiographics-2024-erdheim-chester-disease",
     title: "Chẩn Đoán Hình Ảnh Toàn Diện Bệnh Erdheim-Chester (ECD): Từ Dấu Hiệu Kinh Điển Đến Kỷ Nguyên Liệu Pháp Đích (RSNA RadioGraphics)",
@@ -11971,3 +11972,5 @@ export const POSTS: Post[] = [
     ]
   }
 ];
+
+export const POSTS: Post[] = [...ESR_POSTS, ...LEGACY_POSTS];
