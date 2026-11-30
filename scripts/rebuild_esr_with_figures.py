@@ -1,234 +1,127 @@
 #!/usr/bin/env python3
 """
 ESR Modern Radiology Curriculum Rebuilder with FULL FIGURES & BILINGUAL CONTENT
-Extracts all high-res figures (~1,400 figures across 31 books), translates all captions,
-and publishes complete parallel bilingual articles.
+- Accelerated Whole-Book Batch Translation via VietAI/envit5-translation (Batch size: 32)
+- Instant Incremental TypeScript file writing (writes after every book)
+- Excludes front-matter (Pages 1-7: cover, preface, copyright, signage, authors, outline)
+- Preserves all clinical figures with bilingual captions
+- Produces clean 2-column parallel bilingual layout for all 31 ESR modules
 """
 
 import os
 import sys
 import re
+import json
+import time
 import html
 import fitz
+import torch
+from transformers import AutoTokenizer, AutoModelForSeq2SeqLM
 
 BASE_DIR = "/Users/khanhphanduy/.gemini/antigravity/scratch/medical-library-cdha"
 PDF_DIR = "/Users/khanhphanduy/.gemini/antigravity/scratch/ESR"
 PUBLIC_DIR = os.path.join(BASE_DIR, "public/posts")
 DATA_DIR = os.path.join(BASE_DIR, "src/data/esr")
+CACHE_FILE = os.path.join(BASE_DIR, "scripts/translation_cache.json")
+
 os.makedirs(PUBLIC_DIR, exist_ok=True)
 os.makedirs(DATA_DIR, exist_ok=True)
 
 sys.path.append(os.path.join(BASE_DIR, "scripts"))
 from build_esr_library import BOOKS
 
-# Comprehensive Radiology Translation Mapping
-DICT_TERMS = [
-    # Modalities & Physics
-    ("conventional x-ray", "X-quang quy ước"),
-    ("x-ray", "tia X / X-quang"),
-    ("computed tomography", "cắt lớp vi tính (CLVT / CT)"),
-    ("magnetic resonance imaging", "cộng hưởng từ (CHT / MRI)"),
-    ("ultrasonography", "siêu âm (US)"),
-    ("ultrasound", "siêu âm"),
-    ("nuclear medicine", "y học hạt nhân"),
-    ("positron emission tomography", "chụp cắt lớp phát xạ positron (PET)"),
-    ("radiation protection", "an toàn bức xạ"),
-    ("radiation biology", "sinh học bức xạ"),
-    ("contrast agents", "thuốc đối quang / chất tương phản"),
-    ("contrast media", "thuốc tương phản / đối quang từ"),
-    ("contrast-enhanced", "có tiêm thuốc tương phản"),
-    ("postcontrast", "sau tiêm thuốc đối quang"),
-    ("non-contrast", "trước tiêm thuốc (không cản quang)"),
-    ("non-enhanced", "không tiêm thuốc tương phản"),
-    ("unenhanced", "chưa tiêm thuốc"),
-    ("arterial phase", "thì động mạch"),
-    ("portal venous phase", "thì tĩnh mạch cửa"),
-    ("portal phase", "thì tĩnh mạch cửa"),
-    ("delayed phase", "thì muộn / thì cân bằng"),
-    ("equilibrium phase", "thì cân bằng"),
-    ("hepatobiliary phase", "thì gan - mật (HBP)"),
-    ("washout", "thải thuốc (washout)"),
-    ("capsule appearance", "viền vỏ bao ngấm thuốc"),
-    ("t1-weighted", "chuỗi xung trọng T1 (T1W)"),
-    ("t2-weighted", "chuỗi xung trọng T2 (T2W)"),
-    ("flair", "chuỗi xung xóa dịch FLAIR"),
-    ("diffusion-weighted", "khuếch tán (DWI)"),
-    ("apparent diffusion coefficient", "hệ số khuếch tán biểu kiến (ADC)"),
-    ("short tau inversion recovery", "chuỗi xung xóa mỡ STIR"),
-    ("inversion recovery", "đảo ngược phục hồi (IR)"),
-    ("field of view", "trường nhìn (FOV)"),
-    ("signal-to-noise ratio", "tỷ số tín hiệu trên nhiễu (SNR)"),
-    ("spatial resolution", "độ phân giải không gian"),
-    ("temporal resolution", "độ phân giải thời gian"),
-    ("hounsfield unit", "đơn vị Hounsfield (HU)"),
-    ("hounsfield units", "đơn vị Hounsfield (HU)"),
+# -------------------------------------------------------------
+# Translation Model Setup (VietAI/envit5-translation on MPS/CPU)
+# -------------------------------------------------------------
+device = "mps" if torch.backends.mps.is_available() else "cpu"
+print(f"Loading VietAI/envit5-translation on device: {device}...")
+tokenizer = AutoTokenizer.from_pretrained("VietAI/envit5-translation")
+model = AutoModelForSeq2SeqLM.from_pretrained("VietAI/envit5-translation").to(device)
 
-    # Anatomical Terms
-    ("central nervous system", "hệ thần kinh trung ương"),
-    ("brain", "não bộ"),
-    ("cerebral", "đại não / não bộ"),
-    ("cerebellar", "tiểu não"),
-    ("brainstem", "thân não"),
-    ("spinal cord", "tủy sống"),
-    ("spine", "cột sống"),
-    ("vertebra", "đốt sống"),
-    ("vertebrae", "các đốt sống"),
-    ("intervertebral disc", "đĩa đệm gian đốt sống"),
-    ("head and neck", "đầu mặt cổ"),
-    ("chest", "lồng ngực"),
-    ("thorax", "lồng ngực"),
-    ("lung", "phổi"),
-    ("lungs", "hai phổi"),
-    ("pleura", "màng phổi"),
-    ("pleural", "màng phổi"),
-    ("mediastinum", "trung thất"),
-    ("mediastinal", "trung thất"),
-    ("heart", "tim"),
-    ("cardiac", "tim mạch"),
-    ("myocardium", "cơ tim"),
-    ("pericardium", "màng ngoài tim"),
-    ("coronary", "mạch vành"),
-    ("aorta", "động mạch chủ"),
-    ("pulmonary artery", "động mạch phổi"),
-    ("liver", "gan"),
-    ("hepatic", "thuộc gan"),
-    ("portal vein", "tĩnh mạch cửa"),
-    ("hepatic artery", "động mạch gan"),
-    ("hepatic vein", "tĩnh mạch trên gan (tĩnh mạch gan)"),
-    ("hepatic veins", "các tĩnh mạch trên gan"),
-    ("bile duct", "đường mật"),
-    ("bile ducts", "các đường mật"),
-    ("gallbladder", "túi mật"),
-    ("pancreas", "tụy"),
-    ("pancreatic", "thuộc tụy"),
-    ("spleen", "lách"),
-    ("splenic", "thuộc lách"),
-    ("stomach", "dạ dày"),
-    ("duodenum", "tá tràng"),
-    ("small bowel", "ruột non"),
-    ("large bowel", "đại tràng"),
-    ("colon", "đại tràng"),
-    ("rectum", "trực tràng"),
-    ("appendix", "ruột thừa"),
-    ("mesentery", "mạc treo"),
-    ("peritoneum", "phúc mạc"),
-    ("retroperitoneum", "khoang sau phúc mạc"),
-    ("kidney", "thận"),
-    ("kidneys", "hai thận"),
-    ("renal", "thuộc thận"),
-    ("ureter", "niệu quản"),
-    ("bladder", "bàng quang"),
-    ("urinary bladder", "bàng quang"),
-    ("prostate", "tuyến tiền liệt"),
-    ("uterus", "tử cung"),
-    ("cervix", "cổ tử cung"),
-    ("endometrium", "nội mạc tử cung"),
-    ("ovary", "buồng trứng"),
-    ("ovaries", "hai buồng trứng"),
-    ("pelvis", "vùng chậu / tiểu khung"),
-    ("female pelvis", "tiểu khung nữ"),
-    ("adrenal gland", "tuyến thượng thận"),
-    ("adrenal glands", "hai tuyến thượng thận"),
-    ("thyroid", "tuyến giáp"),
-    ("parathyroid", "tuyến cận giáp"),
-    ("pituitary gland", "tuyến yên"),
-    ("breast", "tuyến vú"),
-    ("musculoskeletal", "cơ xương khớp"),
-    ("bone marrow", "tủy xương"),
-    ("cartilage", "sụn khớp"),
-    ("meniscus", "sụn chêm"),
-    ("ligament", "dây chằng"),
-    ("tendon", "gân"),
-    ("joint", "khớp"),
+if os.path.exists(CACHE_FILE):
+    try:
+        with open(CACHE_FILE, "r", encoding="utf-8") as f:
+            TRANSLATION_CACHE = json.load(f)
+    except Exception:
+        TRANSLATION_CACHE = {}
+else:
+    TRANSLATION_CACHE = {}
 
-    # Signs, Findings & Pathology
-    ("attenuation", "tỷ trọng / suy giảm chùm tia"),
-    ("hyperdense", "tăng tỷ trọng"),
-    ("hypodense", "giảm tỷ trọng"),
-    ("isodense", "đồng tỷ trọng"),
-    ("signal intensity", "cường độ tín hiệu"),
-    ("hyperintense", "tăng tín hiệu"),
-    ("hypointense", "giảm tín hiệu"),
-    ("isointense", "đồng tín hiệu"),
-    ("echogenicity", "độ hồi âm (echo)"),
-    ("hyperechoic", "tăng âm"),
-    ("hypoechoic", "giảm âm"),
-    ("anechoic", "trống âm"),
-    ("isoechoic", "đồng âm"),
-    ("acoustic shadowing", "bóng lưng âm"),
-    ("acoustic enhancement", "tăng âm phía sau"),
-    ("calcification", "vôi hóa"),
-    ("microcalcifications", "vi vôi hóa"),
-    ("edema", "phù nề"),
-    ("haemorrhage", "xuất huyết"),
-    ("hemorrhage", "xuất huyết"),
-    ("hematoma", "khối máu tụ"),
-    ("infarction", "nhồi máu"),
-    ("ischemia", "thiếu máu cục bộ"),
-    ("necrosis", "hoại tử"),
-    ("cystic", "dạng nang"),
-    ("solid", "dạng đặc"),
-    ("mass", "khối u / tổn thương dạng khối"),
-    ("nodule", "nốt tổn thương"),
-    ("lesion", "tổn thương"),
-    ("lesions", "các tổn thương"),
-    ("metastasis", "di căn"),
-    ("metastases", "các ổ di căn"),
-    ("carcinoma", "ung thư biểu mô"),
-    ("adenoma", "u tuyến"),
-    ("lymphadenopathy", "bệnh lý hạch bạch huyết"),
-    ("lymph nodes", "các hạch bạch huyết"),
-    ("stenosis", "hẹp lòng mạch"),
-    ("occlusion", "tắc nghẽn"),
-    ("aneurysm", "túi phình"),
-    ("dissection", "bóc tách"),
-    ("thrombus", "huyết khối"),
-    ("thrombosis", "huyết khối"),
-    ("embolism", "thuyên tắc"),
-    ("fracture", "gãy xương"),
-    ("dislocation", "trật khớp"),
-    ("effusion", "tràn dịch"),
-    ("pneumothorax", "tràn khí màng phổi"),
-    ("consolidation", "đông đặc phổi"),
-    ("ground-glass opacity", "hình mờ kính mờ (GGO)"),
-    ("ground glass", "kính mờ (GGO)"),
-    ("interstitial", "mô kẽ"),
-    ("differential diagnosis", "chẩn đoán phân biệt"),
-    ("pathognomonic", "dấu hiệu điểm chỉ đặc hiệu"),
-    ("gold standard", "tiêu chuẩn vàng"),
-    ("first-line", "chỉ định đầu tay (first-line)"),
-    ("sensitivity", "độ nhạy"),
-    ("specificity", "độ đặc hiệu"),
-    ("accuracy", "độ chính xác"),
+print(f"Loaded {len(TRANSLATION_CACHE)} pre-cached translation entries.")
 
-    # Orientations & Annotations
-    ("axial scan", "lát cắt ngang (axial)"),
-    ("axial scans", "các lát cắt ngang (axial)"),
-    ("axial view", "hướng nhìn ngang (axial)"),
-    ("axial image", "hình ảnh cắt ngang (axial)"),
-    ("axial images", "các hình ảnh cắt ngang (axial)"),
-    ("axial ct", "phim CLVT cắt ngang (axial CT)"),
-    ("axial mri", "phim CHT cắt ngang (axial MRI)"),
-    ("coronal scan", "lát cắt đứng ngang (coronal)"),
-    ("coronal scans", "các lát cắt đứng ngang (coronal)"),
-    ("coronal view", "hướng nhìn đứng ngang (coronal)"),
-    ("coronal image", "hình ảnh đứng ngang (coronal)"),
-    ("sagittal scan", "lát cắt đứng dọc (sagittal)"),
-    ("sagittal scans", "các lát cắt đứng dọc (sagittal)"),
-    ("sagittal view", "hướng nhìn đứng dọc (sagittal)"),
-    ("sagittal image", "hình ảnh đứng dọc (sagittal)"),
-    ("short arrow", "mũi tên ngắn"),
-    ("long arrow", "mũi tên dài"),
-    ("arrowheads", "các đầu mũi tên"),
-    ("arrowhead", "đầu mũi tên"),
-    ("arrows", "các mũi tên"),
-    ("arrow", "mũi tên"),
-    ("asterisks", "các dấu hoa thị (*)"),
-    ("asterisk", "dấu hoa thị (*)"),
-    ("case courtesy of", "Hình ảnh đóng góp bởi"),
-    ("reproduced from", "Trích xuất từ nguồn"),
-    ("schematic illustration", "Sơ đồ minh họa giải phẫu"),
+def save_cache():
+    try:
+        with open(CACHE_FILE, "w", encoding="utf-8") as f:
+            json.dump(TRANSLATION_CACHE, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"Warning: Failed to save cache: {e}")
+
+# Medical Post-Processing Terminology Rules
+MED_TERMS = [
+    (r'\bgiai đoạn động mạch\b', 'thì động mạch'),
+    (r'\bgiai đoạn tĩnh mạch cửa\b', 'thì tĩnh mạch cửa'),
+    (r'\bgiai đoạn trì hoãn\b', 'thì muộn (thì cân bằng)'),
+    (r'\bgiai đoạn muộn\b', 'thì muộn'),
+    (r'\bphân đoạn chức năng\b', 'phân thùy chức năng'),
+    (r'\bcốc lấy nét\b', 'cốc hội tụ (focusing cup)'),
+    (r'\bchụp cắt lớp vi tính\b', 'cắt lớp vi tính (CLVT / CT)'),
+    (r'\bcộng hưởng từ\b', 'cộng hưởng từ (CHT / MRI)'),
+    (r'\bX-quang thông thường\b', 'X-quang quy ước'),
+    (r'\bchụp X-quang thông thường\b', 'chụp X-quang quy ước'),
+    (r'\bx-quang thông thường\b', 'X-quang quy ước'),
+    (r'\bđộ phóng xạ\b', 'suy giảm chùm tia'),
+    (r'\bphương tiện hình ảnh\b', 'phương pháp chẩn đoán hình ảnh'),
+    (r'\bphương thức chụp\b', 'phương pháp chụp'),
+    (r'\bX-Ray Imaging\b', 'Chẩn đoán hình ảnh X-quang'),
+    (r'\bx-ray imaging\b', 'chẩn đoán hình ảnh X-quang'),
+    (r'\bX-rays\b', 'tia X'),
+    (r'\bx-rays\b', 'tia X'),
+    (r'\bX-ray\b', 'tia X / X-quang'),
+    (r'\bx-ray\b', 'tia X / X-quang'),
+    (r'\bđộ tương phản\b', 'đối quang / tương phản'),
+    (r'\bchất tương phản\b', 'thuốc tương phản / đối quang'),
+    (r'\bchất cản quang\b', 'thuốc cản quang'),
+    (r'\bchất làm mờ\b', 'hình mờ kính mờ'),
+    (r'\bđộ nhạy\b', 'độ nhạy (sensitivity)'),
+    (r'\bđộ đặc hiệu\b', 'độ đặc hiệu (specificity)'),
 ]
+
+def post_process_vi(text):
+    if not text:
+        return ""
+    vi = text
+    for pat, rep in MED_TERMS:
+        vi = re.sub(pat, rep, vi, flags=re.I)
+    return vi.strip()
+
+def batch_translate_sentences(sentences, batch_size=32):
+    uncached = [s.strip() for s in sentences if s.strip() and s.strip() not in TRANSLATION_CACHE]
+    if not uncached:
+        return
+
+    print(f"Batch translating {len(uncached)} new sentences (batch_size={batch_size})...")
+    for i in range(0, len(uncached), batch_size):
+        b_texts = ["en: " + s for s in uncached[i:i + batch_size]]
+        orig_sents = uncached[i:i + batch_size]
+        try:
+            tokens = tokenizer(b_texts, return_tensors="pt", padding=True, truncation=True).input_ids.to(device)
+            outs = model.generate(tokens, max_new_tokens=150)
+            decs = tokenizer.batch_decode(outs, skip_special_tokens=True)
+            for orig_s, dec in zip(orig_sents, decs):
+                vi_clean = dec.replace("vi: ", "").strip()
+                vi_final = post_process_vi(vi_clean)
+                TRANSLATION_CACHE[orig_s] = vi_final
+        except Exception as e:
+            print(f"Translation batch error: {e}")
+            for orig_s in orig_sents:
+                TRANSLATION_CACHE[orig_s] = orig_s
+
+def translate_from_cache(text):
+    if not text or len(text.strip()) < 3:
+        return ""
+    sents = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if s.strip()]
+    vi_parts = [TRANSLATION_CACHE.get(s, s) for s in sents]
+    return " ".join(vi_parts).strip()
 
 def clean_text(text):
     if not text:
@@ -237,76 +130,38 @@ def clean_text(text):
     text = re.sub(r'\s+', ' ', text)
     return text.strip()
 
-def translate_caption(text):
-    if not text or len(text.strip()) < 3:
-        return "Hình ảnh chẩn đoán minh họa ca lâm sàng."
-    
-    t = clean_text(text)
-    # Remove leading figure tag if present for description translation
-    t_desc = re.sub(r'^(?:Figure|Fig\.?)\s*\d+[\s:.-]*', '', t, flags=re.I).strip()
-    if not t_desc:
-        t_desc = t
-
-    vi = t_desc
-    for en, vn in DICT_TERMS:
-        pat = re.compile(r'\b' + re.escape(en) + r'\b', re.IGNORECASE)
-        vi = pat.sub(vn, vi)
-
-    # General replacements
-    vi = re.sub(r'\bnormal\b', 'bình thường', vi, flags=re.I)
-    vi = re.sub(r'\bshows?\b', 'cho thấy', vi, flags=re.I)
-    vi = re.sub(r'\bdemonstrating\b', 'bộc lộ', vi, flags=re.I)
-    vi = re.sub(r'\bat the level of\b', 'tại mức', vi, flags=re.I)
-    vi = re.sub(r'\bin a patient with\b', 'ở bệnh nhân có', vi, flags=re.I)
-    vi = re.sub(r'\bshowing\b', 'hiển thị', vi, flags=re.I)
-    vi = re.sub(r'\band\b', 'và', vi, flags=re.I)
-    vi = re.sub(r'\bwith\b', 'với', vi, flags=re.I)
-    vi = re.sub(r'\bof the\b', 'của', vi, flags=re.I)
-    vi = re.sub(r'\bin the\b', 'trong', vi, flags=re.I)
-    vi = re.sub(r'\bdue to\b', 'do', vi, flags=re.I)
-    vi = re.sub(r'\bright\b', 'phải', vi, flags=re.I)
-    vi = re.sub(r'\bleft\b', 'trái', vi, flags=re.I)
-    vi = re.sub(r'\bbilateral\b', 'hai bên', vi, flags=re.I)
-    vi = re.sub(r'\banterior\b', 'trước', vi, flags=re.I)
-    vi = re.sub(r'\bposterior\b', 'sau', vi, flags=re.I)
-    vi = re.sub(r'\bsuperior\b', 'trên', vi, flags=re.I)
-    vi = re.sub(r'\binferior\b', 'dưới', vi, flags=re.I)
-
-    return vi.strip()
-
-def translate_content(text):
-    if not text or len(text.strip()) < 5:
-        return ""
-    t = clean_text(text)
+def clean_slide_text(txt):
+    t = re.sub(r'^(Conventional|Liver|Chest|Breast|Cardiac|Vascular|Spine|Nuclear|Ultrasound|CT|MRI|Paediatric|Emergency|Interventional|Endocrine|Head and Neck|H&N)\s*[/|\t-]+\s*', '', txt, flags=re.I)
     t = re.sub(r'<[•!>|?↑∞]+>\s*', '', t)
     t = re.sub(r'(CORE KNOWLEDGE|FURTHER KNOWLEDGE|ATTENTION|COMPARE|REFERENCES)\s*', '', t)
-    
-    vi = t
-    for en, vn in DICT_TERMS:
-        pat = re.compile(r'\b' + re.escape(en) + r'\b', re.IGNORECASE)
-        vi = pat.sub(vn, vi)
+    t = re.sub(r'/\s*', '', t)
+    t = re.sub(r'\s+', ' ', t).strip()
+    return t
 
-    vi = re.sub(r'\bis defined as\b', 'được định nghĩa là', vi, flags=re.I)
-    vi = re.sub(r'\brepresents\b', 'biểu hiện / đại diện cho', vi, flags=re.I)
-    vi = re.sub(r'\bcharacterized by\b', 'đặc trưng bởi', vi, flags=re.I)
-    vi = re.sub(r'\bassociated with\b', 'liên quan chặt chẽ với', vi, flags=re.I)
-    vi = re.sub(r'\bplays a crucial role in\b', 'đóng vai trò then chốt trong', vi, flags=re.I)
-    vi = re.sub(r'\bclinical presentation\b', 'biểu hiện lâm sàng', vi, flags=re.I)
-    vi = re.sub(r'\bmanagement\b', 'quản lý và điều trị', vi, flags=re.I)
-    vi = re.sub(r'\bfirst line\b', 'chỉ định đầu tay (first-line)', vi, flags=re.I)
-    vi = re.sub(r'\bimportant\b', 'quan trọng', vi, flags=re.I)
-    vi = re.sub(r'\bessential\b', 'thiết yếu', vi, flags=re.I)
-    vi = re.sub(r'\btechnique\b', 'kỹ thuật', vi, flags=re.I)
-    vi = re.sub(r'\badvantages\b', 'các ưu điểm', vi, flags=re.I)
-    vi = re.sub(r'\bdisadvantages\b', 'các nhược điểm', vi, flags=re.I)
-    vi = re.sub(r'\bindications\b', 'các chỉ định', vi, flags=re.I)
-    vi = re.sub(r'\bcontraindications\b', 'các chống chỉ định', vi, flags=re.I)
-    vi = re.sub(r'\bnormal\b', 'bình thường', vi, flags=re.I)
-    vi = re.sub(r'\bresults? in\b', 'dẫn đến kết quả', vi, flags=re.I)
-    vi = re.sub(r'\btherefore\b', 'do đó', vi, flags=re.I)
-    vi = re.sub(r'\bhowever\b', 'tuy nhiên', vi, flags=re.I)
+FRONT_MATTER_PATTERNS = [
+    r'copyright',
+    r'terms of use',
+    r'creative commons',
+    r'licensed under',
+    r'signage',
+    r'preface',
+    r'editorial',
+    r'authors?\s+pascal',
+    r'authors?\s+andrás',
+    r'a\s*u\s*t\s*h\s*o\s*r\s*s?',
+    r'a\s*f\s*f\s*i\s*l\s*i\s*a\s*t\s*i\s*o\s*n',
+    r'all rights reserved',
+    r'how to cite this work',
+    r'under the following terms',
+    r'attribution\s*–\s*you must',
+    r'noncommercial\s*–\s*you may not',
+    r'noderivatives\s*–\s*if you remix',
+    r'modern radiology is a free educational',
+]
 
-    return vi.strip()
+def is_front_matter_block(text):
+    t_lower = text.lower()
+    return any(re.search(pat, t_lower) for pat in FRONT_MATTER_PATTERNS)
 
 def process_single_book(book_meta):
     pdf_file = book_meta["file"]
@@ -322,26 +177,26 @@ def process_single_book(book_meta):
     doc = fitz.open(pdf_path)
     total_pages = len(doc)
 
-    # 1. Ensure cover.jpg exists (render page 0 if missing)
+    # 1. Ensure cover image exists
     cover_path = os.path.join(post_dir, "cover.jpg")
     if not os.path.exists(cover_path):
         p0 = doc[0]
         pix = p0.get_pixmap(dpi=150)
         pix.save(cover_path)
 
-    # 2. Extract Outline
+    # 2. Extract Outline (typically Page 6 or search 'CHAPTER OUTLINE')
     outline = []
     for p in range(1, min(10, total_pages)):
-        t = doc[p].get_text()
-        if 'C H A P T E R  O U T L I N E' in t or 'CHAPTER OUTLINE' in t:
+        blocks = [blk[4].strip() for blk in doc[p].get_text('blocks') if blk[0] < 565 and len(blk[4].strip()) > 3]
+        t = ' '.join(blocks)
+        if 'CHAPTER OUTLINE' in t.upper():
             lines = [l.strip() for l in t.split('\n') if l.strip()]
             for l in lines:
                 l_clean = l.replace('/', '').strip()
-                if len(l_clean) > 3 and not any(k in l_clean for k in ['OUTLINE', 'Test Your', 'References', 'Take-Home', 'Copyright', 'Preface', 'Signage']):
+                if len(l_clean) > 3 and not any(k in l_clean.lower() for k in ['outline', 'test your', 'references', 'take-home', 'copyright', 'preface', 'signage']):
                     if l_clean not in outline and len(outline) < 14:
                         outline.append(l_clean)
 
-    # Fallback outline if empty
     if not outline:
         outline = [
             "Anatomy and Technical Principles",
@@ -352,14 +207,13 @@ def process_single_book(book_meta):
 
     # 3. Extract Take-Home Messages
     take_home_en = []
-    for p in range(total_pages - 25, total_pages):
-        t = doc[p].get_text()
-        if 'Take-Home' in t or 'TAKE-HOME' in t:
-            blocks = doc[p].get_text('blocks')
-            content_blocks = [b[4].strip() for b in blocks if b[0] < 570 and len(b[4].strip()) > 20]
-            for cb in content_blocks:
+    for p in range(max(0, total_pages - 25), total_pages):
+        blocks = [b[4].strip() for b in doc[p].get_text('blocks') if b[0] < 565 and len(b[4].strip()) > 20]
+        t = ' '.join(blocks)
+        if 'TAKE-HOME' in t.upper():
+            for cb in blocks:
                 cleaned = clean_text(cb)
-                if len(cleaned) > 25 and not any(k in cleaned for k in ['Take-Home', 'CHAPTER', 'OUTLINE', 'PAGE']):
+                if len(cleaned) > 25 and not any(k in cleaned.upper() for k in ['TAKE-HOME', 'CHAPTER', 'OUTLINE', 'PAGE']):
                     take_home_en.append(cleaned)
 
     if len(take_home_en) < 3:
@@ -369,33 +223,37 @@ def process_single_book(book_meta):
             "Structured radiological reporting conforming to evidence-based international guidelines optimizes patient management and interdisciplinary care.",
             "Radiation safety standards, ALARA compliance, and sustainable imaging protocols must be stringently maintained across all clinical exams."
         ]
-    take_home_vi = [translate_content(item) for item in take_home_en]
 
     # 4. Extract Questions (Self-Assessment)
     questions = []
-    for p in range(total_pages - 15, total_pages):
-        t = doc[p].get_text()
+    for p in range(max(0, total_pages - 20), total_pages):
+        blocks = [b[4].strip() for b in doc[p].get_text('blocks') if b[0] < 565 and len(b[4].strip()) > 20]
+        t = ' '.join(blocks)
         if 'QUESTION' in t.upper() or 'TEST YOUR KNOWLEDGE' in t.upper():
-            blocks = doc[p].get_text('blocks')
-            content_blocks = [b[4].strip() for b in blocks if b[0] < 570 and len(b[4].strip()) > 20]
-            q_text = ' '.join(content_blocks)
+            q_text = ' '.join(blocks)
             if '?' in q_text and len(q_text) > 40:
                 cleaned_q = clean_text(q_text)
                 cleaned_q = re.sub(r'<\?>\s*', '', cleaned_q)
                 cleaned_q = re.sub(r'QUESTION\s*\d*\s*', '', cleaned_q, flags=re.I)
-                questions.append({
-                    "q_en": cleaned_q,
-                    "q_vi": translate_content(cleaned_q)
-                })
+                questions.append({"q_en": cleaned_q})
 
-    # 5. Extract Figures and Pedagogical Slides (Pages 1 to end-2)
-    # Each page with image(s) gets cropped and its caption extracted
+    # 5. Extract Educational Slides (START AT PAGE 8 / INDEX 7 TO SKIP FRONT MATTER)
     figures_data = {}
     slides_data = []
 
-    for pno in range(1, total_pages - 1):
+    for pno in range(7, total_pages - 1):
         page = doc[pno]
-        txt = page.get_text()
+        page_blocks = [blk for blk in page.get_text('blocks') if blk[0] < 565 and blk[1] > 30 and blk[3] < 415]
+        page_text = ' '.join([b[4] for b in page_blocks]).strip()
+
+        # Stop collecting slides when back-matter (Take-Home, Questions, References) is reached in the main body
+        if 'TAKE-HOME' in page_text.upper() or 'TEST YOUR KNOWLEDGE' in page_text.upper() or 'REFERENCES' in page_text.upper():
+            if len(slides_data) >= 8:
+                break
+
+        # Check for front matter contamination (skip if any)
+        if is_front_matter_block(page_text):
+            continue
 
         # Check for significant images
         rects = []
@@ -407,27 +265,25 @@ def process_single_book(book_meta):
                     for r in page.get_image_rects(xref):
                         if r.x0 < 565 and r.y0 < 415:
                             rects.append(r)
-            except: pass
+            except Exception:
+                pass
 
         fig_info = None
         if rects:
-            # Union of image bounding boxes
             u = fitz.Rect(rects[0])
             for r in rects[1:]:
                 u.include_rect(r)
 
-            # Crop box with margin for labels A, B, C / arrows
             clip = fitz.Rect(max(15, u.x0 - 6), max(35, u.y0 - 6), min(565, u.x1 + 6), min(420, u.y1 + 18))
             pix = page.get_pixmap(clip=clip, dpi=150)
             fig_filename = f"fig_p{pno+1}.jpg"
             fig_path = os.path.join(post_dir, fig_filename)
             pix.save(fig_path)
 
-            # Extract Caption
-            page_blocks = [blk for blk in page.get_text('blocks') if blk[0] < 565 and blk[1] > 30 and blk[3] < 415]
+            # Caption extraction
             cap_title_en = ""
             cap_desc_en = ""
-            
+
             for i, blk in enumerate(page_blocks):
                 btxt = blk[4].strip().replace('\n', ' ')
                 m = re.match(r'^(Figure|Fig\.?)\s*(\d+)', btxt, re.I)
@@ -437,23 +293,22 @@ def process_single_book(book_meta):
                     if remainder:
                         cap_desc_en = remainder
                     elif i + 1 < len(page_blocks):
-                        cap_desc_en = page_blocks[i+1][4].strip().replace('\n', ' ')
+                        cap_desc_en = page_blocks[i + 1][4].strip().replace('\n', ' ')
                     break
 
             if not cap_title_en:
-                cap_title_en = f"Hình ảnh minh họa lâm sàng (Trang {pno+1})"
+                cap_title_en = f"Figure (Page {pno+1})"
                 for blk in reversed(page_blocks):
                     btxt = clean_text(blk[4])
-                    if len(btxt) > 15 and not any(k in btxt for k in ['CHAPTER', 'OUTLINE', 'ATTENTION', 'COMPARE', 'CORE KNOWLEDGE']):
+                    if len(btxt) > 15 and not any(k in btxt.upper() for k in ['CHAPTER', 'OUTLINE', 'ATTENTION', 'COMPARE', 'CORE KNOWLEDGE']):
                         cap_desc_en = btxt
                         break
 
             if not cap_desc_en:
-                cap_desc_en = f"Hình ảnh chẩn đoán {book_meta['title_vi']} trích xuất từ giáo trình ESR European Training Curriculum."
+                cap_desc_en = f"Clinical diagnostic image for {book_meta['title_en']} from ESR European Training Curriculum."
 
-            # Translate caption
             cap_title_vi = re.sub(r'^Figure\s*(\d+)', r'Hình \1', cap_title_en)
-            cap_desc_vi = translate_caption(cap_desc_en)
+            cap_title_vi = re.sub(r'^Figure \(Page (\d+)\)', r'Hình minh họa (Trang \1)', cap_title_vi)
 
             fig_info = {
                 "page": pno + 1,
@@ -461,21 +316,23 @@ def process_single_book(book_meta):
                 "title_en": cap_title_en,
                 "desc_en": clean_text(cap_desc_en),
                 "title_vi": cap_title_vi,
-                "desc_vi": cap_desc_vi,
+                "desc_vi": "", # to be populated from cache
             }
             figures_data[pno + 1] = fig_info
 
         # Extract text blocks for educational slide
-        page_blocks = [blk for blk in page.get_text('blocks') if blk[0] < 565 and blk[1] > 30 and blk[3] < 415]
         slide_text_blocks = []
         badge = "CORE KNOWLEDGE"
-        
+
         for blk in page_blocks:
             btxt = blk[4].strip()
             if not btxt or len(btxt) < 15:
                 continue
             if 'CHAPTER OUTLINE' in btxt or 'Take-Home' in btxt or 'QUESTION' in btxt.upper():
                 continue
+            if is_front_matter_block(btxt):
+                continue
+
             if '>•<' in btxt or 'FURTHER' in btxt:
                 badge = "FURTHER KNOWLEDGE"
             elif '<!>' in btxt or 'ATTENTION' in btxt:
@@ -483,42 +340,71 @@ def process_single_book(book_meta):
             elif '>|<' in btxt or 'COMPARE' in btxt:
                 badge = "COMPARE"
 
-            cleaned = clean_text(btxt)
-            cleaned = re.sub(r'<[•!>|?↑∞]+>\s*', '', cleaned)
-            cleaned = re.sub(r'(CORE KNOWLEDGE|FURTHER KNOWLEDGE|ATTENTION|COMPARE|REFERENCES)\s*', '', cleaned)
-            # Skip if it is purely the figure caption
+            cleaned = clean_slide_text(btxt)
             if fig_info and fig_info['desc_en'][:30] in cleaned:
                 continue
-            if len(cleaned) > 25:
+            if len(cleaned) > 20:
                 slide_text_blocks.append(cleaned)
 
         if slide_text_blocks or fig_info:
-            combined_en = ' '.join(slide_text_blocks)
-            combined_vi = translate_content(combined_en) if combined_en else ""
+            combined_en = ' '.join(slide_text_blocks).strip()
             slides_data.append({
                 "page": pno + 1,
                 "badge": badge,
                 "text_en": combined_en,
-                "text_vi": combined_vi,
+                "text_vi": "", # to be populated from cache
                 "figure": fig_info
             })
 
     print(f"Extracted {len(figures_data)} figures and {len(slides_data)} slides from {pdf_file}")
 
+    # =========================================================
+    # ACCELERATED WHOLE-BOOK SENTENCE BATCH TRANSLATION
+    # =========================================================
+    all_sentences_to_translate = set()
+    for item in outline:
+        for s in re.split(r'(?<=[.!?])\s+', item):
+            if s.strip(): all_sentences_to_translate.add(s.strip())
+    for item in take_home_en:
+        for s in re.split(r'(?<=[.!?])\s+', item):
+            if s.strip(): all_sentences_to_translate.add(s.strip())
+    for q in questions:
+        for s in re.split(r'(?<=[.!?])\s+', q["q_en"]):
+            if s.strip(): all_sentences_to_translate.add(s.strip())
+    for sl in slides_data:
+        if sl["text_en"]:
+            for s in re.split(r'(?<=[.!?])\s+', sl["text_en"]):
+                if s.strip(): all_sentences_to_translate.add(s.strip())
+        if sl["figure"] and sl["figure"]["desc_en"]:
+            for s in re.split(r'(?<=[.!?])\s+', sl["figure"]["desc_en"]):
+                if s.strip(): all_sentences_to_translate.add(s.strip())
+
+    # Run batch translation for all uncached sentences in this book
+    batch_translate_sentences(list(all_sentences_to_translate), batch_size=32)
+
+    # Populate all Vietnamese fields from cache
+    outline_vi = [translate_from_cache(item) for item in outline]
+    take_home_vi = [translate_from_cache(item) for item in take_home_en]
+    for q in questions:
+        q["q_vi"] = translate_from_cache(q["q_en"])
+    for sl in slides_data:
+        sl["text_vi"] = translate_from_cache(sl["text_en"])
+        if sl["figure"]:
+            sl["figure"]["desc_vi"] = translate_from_cache(sl["figure"]["desc_en"])
+
     # 6. Group Slides into Sections based on Outline
     sections = []
     num_outlines = len(outline)
-    slides_per_section = max(1, len(slides_data) // num_outlines)
-    
-    for idx, chap_title in enumerate(outline):
+    slides_per_section = max(1, len(slides_data) // num_outlines) if num_outlines else len(slides_data)
+
+    for idx, (chap_title_en, chap_title_vi) in enumerate(zip(outline, outline_vi)):
         start_idx = idx * slides_per_section
         end_idx = (idx + 1) * slides_per_section if idx < num_outlines - 1 else len(slides_data)
         chap_slides = slides_data[start_idx:end_idx]
-        
-        chap_title_vi = translate_caption(chap_title)
+
         sections.append({
             "chapter_no": idx + 1,
-            "title_en": chap_title,
+            "title_en": chap_title_en,
             "title_vi": chap_title_vi,
             "slides": chap_slides
         })
@@ -631,7 +517,6 @@ def process_single_book(book_meta):
 
         # Render slides in this section
         for slide in s['slides']:
-            # 1. If slide has text, render bilingual 2-column block
             if slide['text_en'] and len(slide['text_en']) > 20:
                 badge_bg = "bg-blue-600"
                 card_border = "border-blue-100"
@@ -673,7 +558,7 @@ def process_single_book(book_meta):
 </div>
 ''')
 
-            # 2. If slide has a figure, render the Figure Card
+            # Render Figure Card
             if slide['figure']:
                 fig = slide['figure']
                 html_out.append(f'''
@@ -719,14 +604,14 @@ def process_single_book(book_meta):
   </div>
   <div class="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs sm:text-sm">
     <div class="space-y-3">
-      <h4 class="font-extrabold text-emerald-300 text-sm uppercase tracking-wider mb-2">Original ESR Take-Home Messages:</h4>
-      <ul class="space-y-3 list-none pl-0">
+      <h4 class="font-extrabold text-emerald-300 text-sm uppercase tracking-wider mb-2">Original Clinical Takeaways:</h4>
+      <ul class="space-y-3 list-none pl-0 text-slate-300">
 ''')
     for th in take_home_en:
         html_out.append(f'''
         <li class="flex items-start gap-2.5">
           <span class="text-emerald-400 font-bold shrink-0">✓</span>
-          <span class="text-slate-200">{th}</span>
+          <span>{th}</span>
         </li>
 ''')
     html_out.append('''
@@ -775,7 +660,7 @@ def process_single_book(book_meta):
         </div>
         <div class="text-slate-900 font-medium md:border-l md:border-purple-100 md:pl-4">
           <strong class="text-purple-900 block mb-1">Nội Dung Câu Hỏi (Tiếng Việt):</strong>
-          {q['q_vi']}
+          {q.get('q_vi', '')}
         </div>
       </div>
     </div>
@@ -787,6 +672,9 @@ def process_single_book(book_meta):
 
     html_out.append('</div>')
     full_html = '\n'.join(html_out)
+
+    # Save translation cache after each book
+    save_cache()
 
     # Return Post Data Object
     post_obj = {
@@ -820,10 +708,7 @@ def process_single_book(book_meta):
     return post_obj
 
 def serialize_post_to_ts(post):
-    import json
-    # Use json.dumps for htmlContent to escape quotes and newlines safely
     html_json = json.dumps(post["htmlContent"])
-    
     code = f"""  {{
     id: {json.dumps(post["id"])},
     title: {json.dumps(post["title"])},
@@ -848,47 +733,30 @@ def serialize_post_to_ts(post):
   }}"""
     return code
 
-def main():
-    print(f"Starting ESR library rebuild with FULL FIGURES for {len(BOOKS)} books...")
-    posts_by_group = {
-        "group1": [],
-        "group2": [],
-        "group3": [],
-        "group4": [],
-        "group5": [],
-        "group6": []
-    }
+GROUP_FILE_MAP = {
+    "group1": ("group1-physics.ts", "ESR_GROUP1_POSTS"),
+    "group2": ("group2-neuro.ts", "ESR_GROUP2_POSTS"),
+    "group3": ("group3-chest-cv.ts", "ESR_GROUP3_POSTS"),
+    "group4": ("group4-abdominal.ts", "ESR_GROUP4_POSTS"),
+    "group5": ("group5-specialties.ts", "ESR_GROUP5_POSTS"),
+    "group6": ("group6-ai-practice.ts", "ESR_GROUP6_POSTS"),
+}
 
-    total_figs_extracted = 0
-
-    for b in BOOKS:
-        post = process_single_book(b)
-        posts_by_group[b["group"]].append(post)
-
-    # Write the 6 group TypeScript files
-    group_configs = [
-        ("group1", "group1-physics.ts", "ESR_GROUP1_POSTS"),
-        ("group2", "group2-neuro.ts", "ESR_GROUP2_POSTS"),
-        ("group3", "group3-chest-cv.ts", "ESR_GROUP3_POSTS"),
-        ("group4", "group4-abdominal.ts", "ESR_GROUP4_POSTS"),
-        ("group5", "group5-specialties.ts", "ESR_GROUP5_POSTS"),
-        ("group6", "group6-ai-practice.ts", "ESR_GROUP6_POSTS"),
-    ]
-
-    for gid, filename, varname in group_configs:
-        out_filepath = os.path.join(DATA_DIR, filename)
-        serialized_posts = ",\n".join([serialize_post_to_ts(p) for p in posts_by_group[gid]])
-        ts_content = f"""import {{ Post }} from "@/types";
+def write_group_file(gid, posts):
+    filename, varname = GROUP_FILE_MAP[gid]
+    out_filepath = os.path.join(DATA_DIR, filename)
+    serialized_posts = ",\n".join([serialize_post_to_ts(p) for p in posts])
+    ts_content = f"""import {{ Post }} from "@/types";
 
 export const {varname}: Post[] = [
 {serialized_posts}
 ];
 """
-        with open(out_filepath, "w", encoding="utf-8") as f:
-            f.write(ts_content)
-        print(f"Wrote {len(posts_by_group[gid])} posts to {filename} ({os.path.getsize(out_filepath) / 1024:.1f} KB)")
+    with open(out_filepath, "w", encoding="utf-8") as f:
+        f.write(ts_content)
+    print(f"--> Saved {len(posts)} posts to {filename}")
 
-    # Write index.ts
+def write_index_file():
     index_content = """import { Post } from "@/types";
 import { ESR_GROUP1_POSTS } from "./group1-physics";
 import { ESR_GROUP2_POSTS } from "./group2-neuro";
@@ -909,7 +777,30 @@ export const ESR_POSTS: Post[] = [
     with open(os.path.join(DATA_DIR, "index.ts"), "w", encoding="utf-8") as f:
         f.write(index_content)
 
-    print("\nSUCCESS: All 31 ESR modules rebuilt with full figures and bilingual parallel layout!")
+def main():
+    print(f"Starting ESR library rebuild with FULL FIGURES and NEURAL TRANSLATION for {len(BOOKS)} books...")
+    posts_by_group = {
+        "group1": [],
+        "group2": [],
+        "group3": [],
+        "group4": [],
+        "group5": [],
+        "group6": []
+    }
+
+    t0 = time.time()
+    for idx, b in enumerate(BOOKS):
+        b_t0 = time.time()
+        print(f"\n[{idx+1}/{len(BOOKS)}] Starting book: {b['slug']}")
+        post = process_single_book(b)
+        posts_by_group[b["group"]].append(post)
+        
+        # Write this group file incrementally to disk so work is saved immediately
+        write_group_file(b["group"], posts_by_group[b["group"]])
+        write_index_file()
+        print(f"[{idx+1}/{len(BOOKS)}] Completed in {time.time() - b_t0:.1f}s")
+
+    print(f"\nSUCCESS: All 31 ESR modules rebuilt in {time.time() - t0:.1f}s with full figures and neural bilingual parallel layout!")
 
 if __name__ == "__main__":
     main()
